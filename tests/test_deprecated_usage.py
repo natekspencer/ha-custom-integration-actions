@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 pytest_plugins = ["pytester"]
@@ -53,6 +55,25 @@ def test_reports_fail_the_test(pytester: pytest.Pytester) -> None:
     result.assert_outcomes(passed=2, failed=1, errors=1)
     result.stdout.fnmatch_lines(["*Home Assistant reported deprecated usage*"])
     assert result.stdout.str().count(ANNOTATION.format("error")) == 1
+
+
+@pytest.mark.parametrize("warn", [False, True], ids=["error", "warn"])
+def test_reports_from_xdist_workers_are_annotated(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, warn: bool
+) -> None:
+    """Workers report to the controller, which annotates the run."""
+    pytest.importorskip("xdist")
+    if warn:
+        monkeypatch.setenv("HA_DEPRECATED_USAGE", "warn")
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).parents[1] / "checks"))
+    pytester.makepyfile(TESTS)
+    result = pytester.runpytest_subprocess("-p", "deprecated_usage", "-n", "2")
+    if warn:
+        result.assert_outcomes(passed=4)
+    else:
+        result.assert_outcomes(passed=2, failed=1, errors=1)
+    level = "warning" if warn else "error"
+    assert result.stdout.str().count(ANNOTATION.format(level)) == 1
 
 
 def test_reports_can_be_warnings(

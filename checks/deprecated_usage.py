@@ -38,7 +38,8 @@ class Reports(logging.Handler):
 
 
 TEST_REPORTS = pytest.StashKey[Reports]()
-RUN_REPORTS = pytest.StashKey[dict[str, None]]()
+# Set on a test report, which pytest-xdist sends from its workers to the controller
+REPORT_ATTRIBUTE = "deprecated_usage"
 
 
 def warn_only() -> bool:
@@ -48,7 +49,7 @@ def warn_only() -> bool:
 
 def pytest_configure(config: pytest.Config) -> None:
     """Start the run with nothing reported."""
-    config.stash[RUN_REPORTS] = {}
+    config.pluginmanager.register(Summary(), "deprecated_usage_summary")
 
 
 @pytest.hookimpl(hookwrapper=True)
@@ -71,8 +72,8 @@ def pytest_runtest_makereport(item: pytest.Item) -> Generator[None]:
     if reports is None or not reports.messages:
         return
     messages, reports.messages = reports.messages, []
-    item.config.stash[RUN_REPORTS].update(dict.fromkeys(messages))
     report = outcome.get_result()
+    setattr(report, REPORT_ATTRIBUTE, messages)
     if report.passed and not warn_only():
         report.outcome = "failed"
         report.longrepr = "Home Assistant reported deprecated usage:\n" + "\n".join(
@@ -89,8 +90,22 @@ def annotation(level: str, message: str) -> str:
     return f"::{level}{where}::{escaped}"
 
 
-def pytest_terminal_summary(terminalreporter: pytest.TerminalReporter) -> None:
-    """Annotate each report once, however many tests it happened in."""
-    level = "warning" if warn_only() else "error"
-    for message in terminalreporter.config.stash.get(RUN_REPORTS, {}):
-        terminalreporter.write_line(annotation(level, message))
+class Summary:
+    """Annotate what was reported once the run ends."""
+
+    def __init__(self) -> None:
+        """Start with nothing reported, in order and without repeats."""
+        self.messages: dict[str, None] = {}
+
+    def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        """Keep the reports of a test, run here or by an xdist worker."""
+        if messages := getattr(report, REPORT_ATTRIBUTE, None):
+            self.messages.update(dict.fromkeys(messages))
+
+    def pytest_terminal_summary(
+        self, terminalreporter: pytest.TerminalReporter
+    ) -> None:
+        """Annotate each report once, however many tests it happened in."""
+        level = "warning" if warn_only() else "error"
+        for message in self.messages:
+            terminalreporter.write_line(annotation(level, message))
