@@ -4,7 +4,8 @@ Usage: run_integration_tests.py HOMEASSISTANT_VERSION REQUIREMENTS_FILE RUN_TEST
 
 First checks that the integration loads with only the requirements in its
 manifest. Then, unless RUN_TESTS is false, installs the requirements file, if there
-is one, and runs the integration's own tests, if pytest finds any.
+is one, and runs the integration's own tests, if pytest finds any. Both fail on
+deprecated usage Home Assistant reports, unless HA_DEPRECATED_USAGE is warn.
 """
 
 from __future__ import annotations
@@ -23,7 +24,10 @@ from install_test_requirements import (
 )
 from packaging.version import Version
 
-LOAD_CHECK = Path(__file__).parent.parent / "checks" / "test_integration_loads.py"
+CHECKS = Path(__file__).parent.parent / "checks"
+LOAD_CHECK = CHECKS / "test_integration_loads.py"
+# Fails tests when Home Assistant reports deprecated usage, see checks/deprecated_usage.py
+PLUGIN = "deprecated_usage"
 # pytest's exit code when it collects no tests.
 NO_TESTS = 5
 
@@ -71,15 +75,23 @@ def install_manifest_requirements(homeassistant: Version, python: str | Path) ->
                 raise setup_failed(homeassistant)
 
 
+def with_plugin(env: dict[str, str], *paths: str | Path) -> dict[str, str]:
+    """Return an environment that can import the plugin, along with any paths."""
+    pythonpath = [*map(str, paths), str(CHECKS)]
+    if existing := env.get("PYTHONPATH"):
+        pythonpath.append(existing)
+    return {**env, "PYTHONPATH": os.pathsep.join(pythonpath)}
+
+
 def integration_loads(python: str | Path) -> bool:
     """Return whether the integration loads."""
     log("Checking that the integration loads")
     code = run(
         *(python, "-m", "pytest", LOAD_CHECK),
         *("--rootdir", Path.cwd(), "-c", os.devnull),
-        *("-p", "no:cacheprovider", "-p", "no:respx"),
+        *("-p", "no:cacheprovider", "-p", "no:respx", "-p", PLUGIN),
         *("-o", "asyncio_mode=auto"),
-        env={**os.environ, "PYTHONPATH": str(Path.cwd())},
+        env=with_plugin(dict(os.environ), Path.cwd()),
     )
     return code == 0
 
@@ -90,7 +102,7 @@ def own_tests_pass(python: str | Path) -> bool:
     code = run(
         *(python, "-m", "pytest"),
         # Home Assistant must install its httpx alias before respx is imported
-        env={**os.environ, "PYTEST_ADDOPTS": "-p no:respx"},
+        env=with_plugin({**os.environ, "PYTEST_ADDOPTS": f"-p no:respx -p {PLUGIN}"}),
     )
     if code == NO_TESTS:
         log("The integration has no tests of its own")
