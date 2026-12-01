@@ -9,6 +9,10 @@ inputs:
     description: Run the integration's own tests as well as the standard check
     required: false
     default: "true"
+  deprecated-usage:
+    description: Whether deprecated usage Home Assistant reports fails the tests (error) or is a warning (warn)
+    required: false
+    default: error
 outputs:
   minimum-version:
     description: The lowest passing version, empty if there is nothing to change
@@ -33,6 +37,7 @@ runs:
       env:
         REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
         RUN_TESTS: ${{ inputs.run-tests }}
+        HA_DEPRECATED_USAGE: ${{ inputs.deprecated-usage }}
       run: |
         python -m pip install packaging uv
         python "$GITHUB_ACTION_PATH/../../scripts/find_minimum_version.py" "$REQUIREMENTS_FILE" "$RUN_TESTS"

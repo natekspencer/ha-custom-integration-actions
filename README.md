@@ -120,6 +120,19 @@ is missing part of itself is a failure.
 This shows that the integration loads, not that it works, so it doesn't replace real
 tests.
 
+## Deprecated usage
+
+Home Assistant reports a custom integration using something deprecated, like setting
+a key on a `DeviceInfo`, by logging a warning rather than raising, so tests keep
+passing until the usage is removed. Both the standard check and the integration's own
+tests therefore fail a test when Home Assistant reports deprecated usage during it,
+and annotate the line that caused it. A beta that deprecates something the integration
+uses opens an issue on the scheduled run, usually long before the usage breaks.
+
+Only code the tests run is checked, so cover each path through the integration, such
+as each kind of device it sets up. With `deprecated-usage: warn`, reports are only
+annotated as warnings.
+
 ## Adding tests
 
 Add tests, `requirements_test.txt` for anything they need, and this to `pyproject.toml`.
@@ -154,6 +167,7 @@ httpx alias first. To run the tests locally on recent versions, add
 | `homeassistant-version` |                         | Also test this Home Assistant version   |
 | `requirements-file`     | `requirements_test.txt` | Requirements file for the integration's tests, used if it exists |
 | `run-tests`             | `true`                  | Run the integration's own tests as well as the standard check |
+| `deprecated-usage`      | `error`                 | Whether deprecated usage Home Assistant reports fails the tests (`error`) or is a warning (`warn`) |
 
 Own tests run by default, as other CI usually only covers one Home Assistant version.
 With `run-tests: false`, bump PRs are based only on whether the integration loads.

@@ -17,6 +17,11 @@ on:
         required: false
         type: boolean
         default: true
+      deprecated-usage:
+        description: Whether deprecated usage Home Assistant reports fails the tests (error) or is a warning (warn)
+        required: false
+        type: string
+        default: error
     secrets:
       BUMP_PR_TOKEN:
         description: Token for bump PRs, as PRs opened with the default token don't start workflows
@@ -74,6 +79,7 @@ jobs:
           homeassistant-version: ${{ matrix.homeassistant-version }}
           requirements-file: ${{ inputs.requirements-file }}
           run-tests: ${{ inputs.run-tests }}
+          deprecated-usage: ${{ inputs.deprecated-usage }}
 
   find-minimum:
     name: Find required minimum
@@ -115,6 +121,7 @@ jobs:
         with:
           requirements-file: ${{ inputs.requirements-file }}
           run-tests: ${{ inputs.run-tests }}
+          deprecated-usage: ${{ inputs.deprecated-usage }}
 
       - name: Report the required version
         if: steps.find.outputs.minimum-version != ''

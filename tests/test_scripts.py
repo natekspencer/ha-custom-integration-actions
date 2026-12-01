@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from http.client import HTTPException
 import json
+import os
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
@@ -276,6 +277,30 @@ def test_run_tests_false_only_checks_loading(
     monkeypatch.setattr(runner, "run", lambda *_, **__: pytest.fail("pytest ran"))
     outcome = runner.test_version(Version("2026.11.0"), "missing.txt", "python", False)
     assert outcome.passed
+
+
+def test_pytest_runs_load_the_plugin(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Both pytest runs can import the plugin, keeping any PYTHONPATH."""
+    envs: list[dict[str, str]] = []
+    commands: list[tuple[str, ...]] = []
+
+    def fake_run(*command: str | Path, env: dict[str, str]) -> int:
+        commands.append(tuple(map(str, command)))
+        envs.append(env)
+        return 0
+
+    monkeypatch.setenv("PYTHONPATH", "existing")
+    monkeypatch.setattr(runner, "run", fake_run)
+    assert runner.integration_loads("python")
+    assert runner.own_tests_pass("python")
+    load, own = envs
+    assert "-p deprecated_usage" in " ".join(commands[0])
+    assert "-p deprecated_usage" in own["PYTEST_ADDOPTS"]
+    for env in envs:
+        paths = env["PYTHONPATH"].split(os.pathsep)
+        assert str(runner.CHECKS) in paths
+        assert paths[-1] == "existing"
+    assert load["PYTHONPATH"].split(os.pathsep)[0] == str(Path.cwd())
 
 
 def test_imported_components_only_counts_real_imports(
