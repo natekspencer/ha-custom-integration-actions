@@ -22,6 +22,9 @@ runs:
     - name: Set up uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
+        # The scripts use options older uv releases lack, so don't take the
+        # version from the integration's pyproject.toml or uv.toml
+        version: latest
         # Keep the wheels uv builds from source, as some Home Assistant
         # dependencies publish no wheels and take a while to build
         enable-cache: auto
@@ -31,6 +34,7 @@ runs:
           **/*requirements*.txt
           **/pyproject.toml
           custom_components/*/manifest.json
+          ${{ inputs.requirements-file }}
 
     - name: Test integration
       shell: bash
