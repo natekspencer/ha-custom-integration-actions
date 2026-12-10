@@ -20,6 +20,7 @@ runs:
   using: composite
   steps:
     - name: Set up uv
+      id: setup-uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       with:
         # The scripts use options older uv releases lack, so don't take the
@@ -29,9 +30,14 @@ runs:
         # dependencies publish no wheels and take a while to build
         enable-cache: auto
         prune-cache: true
+        # Don't fail the job if a caller turns the uv cache off
+        ignore-nothing-to-cache: true
         cache-suffix: homeassistant-${{ inputs.homeassistant-version }}
         cache-dependency-glob: |
           **/*requirements*.txt
+          **/*requirements*.in
+          **/*constraints*.txt
+          **/*constraints*.in
           **/pyproject.toml
           custom_components/*/manifest.json
           ${{ inputs.requirements-file }}
@@ -43,7 +49,10 @@ runs:
         REQUIREMENTS_FILE: ${{ inputs.requirements-file }}
         RUN_TESTS: ${{ inputs.run-tests }}
         HA_DEPRECATED_USAGE: ${{ inputs.deprecated-usage }}
+        UV_PATH: ${{ steps.setup-uv.outputs.uv-path }}
       run: |
+        # setup-uv leaves PATH alone if a caller sets UV_NO_MODIFY_PATH
+        export PATH="$(dirname "$UV_PATH"):$PATH"
         python -m pip install packaging
         python "$GITHUB_ACTION_PATH/../../scripts/run_integration_tests.py" \
           "$HOMEASSISTANT_VERSION" "$REQUIREMENTS_FILE" "$RUN_TESTS"
