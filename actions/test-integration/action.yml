@@ -22,6 +22,10 @@ runs:
     - name: Set up uv
       id: setup-uv
       uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      env:
+        # Leave PATH alone so later steps keep the caller's Python, and add
+        # uv to it only in the test step
+        UV_NO_MODIFY_PATH: "1"
       with:
         # The scripts use options older uv releases lack, so don't take the
         # version from the integration's pyproject.toml or uv.toml
@@ -51,7 +55,7 @@ runs:
         HA_DEPRECATED_USAGE: ${{ inputs.deprecated-usage }}
         UV_PATH: ${{ steps.setup-uv.outputs.uv-path }}
       run: |
-        # setup-uv leaves PATH alone if a caller sets UV_NO_MODIFY_PATH
+        # setup-uv leaves PATH alone, see above
         export PATH="$(dirname "$UV_PATH"):$PATH"
         python -m pip install packaging
         python "$GITHUB_ACTION_PATH/../../scripts/run_integration_tests.py" \
